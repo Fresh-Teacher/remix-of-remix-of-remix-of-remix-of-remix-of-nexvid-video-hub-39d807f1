@@ -98,11 +98,22 @@ function CategoryPage() {
   const firstPage = data.pages[0];
   const total = firstPage?.total ?? category?.count ?? null;
 
+  // Backfill short first screens, but stop after a few pages that add nothing.
+  const [emptyStreak, setEmptyStreak] = useState(0);
+  const lastPage = data.pages[data.pages.length - 1];
   useEffect(() => {
-    if (!isFetchingNextPage && hasNextPage && items.length < 8) {
+    setEmptyStreak((n) => (data.pages.length > 1 && (lastPage?.items.length ?? 0) === 0 ? n + 1 : 0));
+  }, [data.pages.length, lastPage]);
+  useEffect(() => {
+    if (!isFetchingNextPage && hasNextPage && items.length < 8 && emptyStreak < 3) {
       void fetchNextPage();
     }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage, items.length]);
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, items.length, emptyStreak]);
+
+  const finished = !hasNextPage && !isFetchingNextPage;
+  const [showMore, setShowMore] = useState(false);
+  useEffect(() => setShowMore(false), [slug]);
+  const moreRef = useScrollSentinel(finished && !showMore, () => setShowMore(true));
 
   const sentinelRef = useScrollSentinel(Boolean(hasNextPage) && !isFetchingNextPage, () => {
     void fetchNextPage();
@@ -147,10 +158,18 @@ function CategoryPage() {
           ))}
           {isFetchingNextPage && <GridSkeleton count={4} />}
         </div>
-        <div ref={sentinelRef} className="h-10" aria-hidden="true" />
+        {hasNextPage && <div ref={sentinelRef} className="h-10" aria-hidden="true" />}
       </section>
 
-      {!hasNextPage && !isFetchingNextPage && (
+      {finished && (
+        <p className="mt-6 border-t border-border pt-6 text-center text-sm text-muted-foreground" role="status">
+          {items.length === 0
+            ? "No titles here yet."
+            : `Showing all ${items.length.toLocaleString()} ${items.length === 1 ? "title" : "titles"} in ${category.title}`}
+        </p>
+      )}
+      {finished && !showMore && <div ref={moreRef} className="h-px" aria-hidden="true" />}
+      {finished && showMore && (
         <ContinuationFeed key={category.slug} categories={suggestions} />
       )}
     </div>

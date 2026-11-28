@@ -153,6 +153,32 @@ function translatedGenreItems(index: Map<string, MediaCardData>, genreId: number
 }
 
 const GENRE_SCAN_PAGE = 24;
+const GENRE_SCAN_BUDGET = 480;
+type GenreScan = { matches: MediaCardData[]; cursor: number; done: boolean };
+const genreScanCache = new TtlCache<GenreScan>(3_600_000, 64);
+
+/** Scan the catalog forward until `want` genre matches exist (or it ends); settled progress is cached per genre. */
+async function scanGenreMatches(genreId: number, want: number): Promise<GenreScan> {
+  const key = String(genreId);
+  const prev = genreScanCache.get(key);
+  const state: GenreScan = prev ? { matches: [...prev.matches], cursor: prev.cursor, done: prev.done } : { matches: [], cursor: 0, done: false };
+  const seen = new Set(state.matches.map((m) => m.id));
+  let scanned = 0;
+  while (!state.done && state.matches.length < want && scanned < GENRE_SCAN_BUDGET) {
+    const { items: entries, hasMore } = getVjCatalog("all", state.cursor, GENRE_SCAN_PAGE);
+    const index = await resolveEntries(entries);
+    for (const card of translatedGenreItems(index, genreId, entries)) {
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      state.matches.push(card);
+    }
+    state.cursor += entries.length;
+    scanned += entries.length;
+    if (!hasMore || entries.length === 0) state.done = true;
+  }
+  genreScanCache.set(key, state);
+  return state;
+}
 
 /** Popularity-led order with seeded jitter, so big titles lead but shelves rotate. */
 export function rankByPopularity<T extends { popularity?: number; rating: number }>(items: T[], seed: number): T[] {
@@ -281,14 +307,16 @@ export const getCategoryPage = createServerFn({ method: "GET" })
     if (!category) return null;
     const { source } = category;
     if (source.type === "luganda-genre") {
-      const { items: entries, hasMore } = getVjCatalog("all", (data.page - 1) * GENRE_SCAN_PAGE, GENRE_SCAN_PAGE);
-      const index = await resolveEntries(entries);
+      const limit = 12;
+      const state = await scanGenreMatches(source.genreId, data.page * limit);
+      const items = state.matches.slice((data.page - 1) * limit, data.page * limit);
+      const hasMore = data.page < 500 && (state.matches.length > data.page * limit || !state.done);
       return {
         slug: category.slug,
         title: category.title,
         description: category.description,
-        total: null,
-        items: translatedGenreItems(index, source.genreId, entries),
+        total: state.done ? state.matches.length : null,
+        items,
         nextPage: hasMore ? data.page + 1 : null,
       };
     }
