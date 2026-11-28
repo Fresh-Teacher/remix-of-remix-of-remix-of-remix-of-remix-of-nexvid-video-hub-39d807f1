@@ -8,7 +8,7 @@ import { getCategoryPage } from "@/lib/tmdb.functions";
 import { getCategoryBySlug, getSuggestedCategories } from "@/lib/categories";
 import { dedupeAppend } from "@/lib/media-browsing";
 import { LandscapeCard } from "@/components/LandscapeCard";
-import { GridSkeleton, useScrollSentinel } from "@/components/HomeInfiniteGrid";
+import { FeedStatus, GridSkeleton, LoadMoreError, useEmptyStreak, useScrollSentinel } from "@/components/HomeInfiniteGrid";
 import { AdSenseBanner } from "@/components/AdSenseBanner";
 import { jsonLd } from "@/lib/seo";
 
@@ -82,7 +82,7 @@ export const Route = createFileRoute("/category/$slug")({
 function CategoryPage() {
   const { slug } = Route.useParams();
   const category = getCategoryBySlug(slug);
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = useSuspenseInfiniteQuery(
     categoryQuery(category?.slug ?? slug),
   );
 
@@ -99,23 +99,19 @@ function CategoryPage() {
   const total = firstPage?.total ?? category?.count ?? null;
 
   // Backfill short first screens, but stop after a few pages that add nothing.
-  const [emptyStreak, setEmptyStreak] = useState(0);
-  const lastPage = data.pages[data.pages.length - 1];
+  const emptyStreak = useEmptyStreak(data.pages.length, items.length);
   useEffect(() => {
-    setEmptyStreak((n) => (data.pages.length > 1 && (lastPage?.items.length ?? 0) === 0 ? n + 1 : 0));
-  }, [data.pages.length, lastPage]);
-  useEffect(() => {
-    if (!isFetchingNextPage && hasNextPage && items.length < 8 && emptyStreak < 3) {
+    if (!isFetchNextPageError && !isFetchingNextPage && hasNextPage && items.length < 8 && emptyStreak < 3) {
       void fetchNextPage();
     }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage, items.length, emptyStreak]);
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, items.length, emptyStreak, isFetchNextPageError]);
 
-  const finished = !hasNextPage && !isFetchingNextPage;
+  const finished = !isFetchingNextPage && (!hasNextPage || (emptyStreak >= 3 && items.length < 8));
   const [showMore, setShowMore] = useState(false);
   useEffect(() => setShowMore(false), [slug]);
   const moreRef = useScrollSentinel(finished && !showMore, () => setShowMore(true));
 
-  const sentinelRef = useScrollSentinel(Boolean(hasNextPage) && !isFetchingNextPage, () => {
+  const sentinelRef = useScrollSentinel(Boolean(hasNextPage) && !isFetchingNextPage && !isFetchNextPageError, () => {
     void fetchNextPage();
   });
 
@@ -153,12 +149,14 @@ function CategoryPage() {
           {items.map((m, i) => (
             <div key={`${m.kind}-${m.id}`} className="contents">
               {i === 8 && <div className="col-span-full"><AdSenseBanner key={slug} unit="catalog" /></div>}
-              <LandscapeCard m={m} grid />
+              <div className="feed-cell min-w-0"><LandscapeCard m={m} grid /></div>
             </div>
           ))}
           {isFetchingNextPage && <GridSkeleton count={4} />}
         </div>
-        {hasNextPage && <div ref={sentinelRef} className="h-10" aria-hidden="true" />}
+        {isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
+        <FeedStatus count={items.length} />
+        {hasNextPage && !finished && <div ref={sentinelRef} className="h-10" aria-hidden="true" />}
       </section>
 
       {finished && (
@@ -201,21 +199,23 @@ function ContinuationSection({
   active: boolean;
   onDone: () => void;
 }) {
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, isError } =
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, isError, isFetchNextPageError, refetch } =
     useInfiniteQuery(categoryQuery(category.slug));
+  const [skipped, setSkipped] = useState(false);
   const items = useMemo(
     () => dedupeAppend([], data?.pages.flatMap((p) => p?.items ?? []) ?? []),
     [data],
   );
-  const finished = isError || (!isPending && !hasNextPage && !isFetchingNextPage);
+  const finished = skipped || (!isPending && !isError && !hasNextPage && !isFetchingNextPage);
   useEffect(() => {
     if (active && finished) onDone();
   }, [active, finished, onDone]);
   const sentinelRef = useScrollSentinel(
-    active && Boolean(hasNextPage) && !isFetchingNextPage,
+    active && Boolean(hasNextPage) && !isFetchingNextPage && !isError,
     () => void fetchNextPage(),
   );
-  if (!isPending && items.length === 0) return null;
+  if (skipped && items.length === 0) return null;
+  if (!isPending && !isError && items.length === 0) return null;
   return (
     <section className="mt-12 border-t border-border pt-8" aria-label={`${category.title} titles`}>
       <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
@@ -230,10 +230,18 @@ function ContinuationSection({
       </div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((m) => (
-          <LandscapeCard key={`${m.kind}-${m.id}`} m={m} grid />
+          <div key={`${m.kind}-${m.id}`} className="feed-cell min-w-0"><LandscapeCard m={m} grid /></div>
         ))}
         {(isPending || isFetchingNextPage) && <GridSkeleton count={4} />}
       </div>
+      {isError && !skipped && (
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <LoadMoreError onRetry={() => void (isFetchNextPageError ? fetchNextPage() : refetch())} />
+          <button type="button" onClick={() => setSkipped(true)} className="text-xs text-muted-foreground hover:underline">
+            Skip to next category
+          </button>
+        </div>
+      )}
       <div ref={sentinelRef} className="h-10" aria-hidden="true" />
     </section>
   );

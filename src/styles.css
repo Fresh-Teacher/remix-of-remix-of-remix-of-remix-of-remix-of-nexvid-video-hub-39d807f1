@@ -225,3 +225,5 @@ body { font-family: var(--font-sans); }
   .scroll-top-arrow { animation: none; }
   .scroll-top-button { transition: none; }
 }
+
+@utility feed-cell { content-visibility: auto; contain-intrinsic-size: auto 220px; }

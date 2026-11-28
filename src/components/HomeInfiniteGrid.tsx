@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { getExplorePage, type MediaCardData } from "@/lib/tmdb.functions";
@@ -35,20 +35,71 @@ export function VjFilterBar({ vjs }: { vjs: VjSummary[] }) {
   );
 }
 
+/** Observer stays connected; the latest enabled/onReach are read through refs. */
 export function useScrollSentinel(enabled: boolean, onReach: () => void) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const state = useRef({ enabled, onReach });
+  state.current = { enabled, onReach };
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const callbackRef = useMemo(
+    () => (el: HTMLDivElement | null) => {
+      ref.current = el;
+      setNode(el);
+    },
+    [],
+  );
   useEffect(() => {
-    if (!enabled || !ref.current) return;
+    if (!node) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) onReach();
+        if (state.current.enabled && entries.some((e) => e.isIntersecting)) state.current.onReach();
       },
       { rootMargin: "600px" },
     );
-    observer.observe(ref.current);
+    observer.observe(node);
     return () => observer.disconnect();
-  }, [enabled, onReach]);
-  return ref;
+  }, [node]);
+  // Re-check when re-enabled while the sentinel is still on screen.
+  useEffect(() => {
+    if (!enabled || !node) return;
+    const r = node.getBoundingClientRect();
+    if (r.top < window.innerHeight + 600 && r.bottom > -600) state.current.onReach();
+  }, [enabled, node]);
+  return callbackRef;
+}
+
+/** Counts consecutive fetched pages that added no new visible items. */
+export function useEmptyStreak(pageCount: number, itemCount: number) {
+  const [streak, setStreak] = useState(0);
+  const prev = useRef({ pageCount, itemCount });
+  useEffect(() => {
+    const p = prev.current;
+    if (pageCount > p.pageCount) setStreak((n) => (itemCount > p.itemCount ? 0 : n + 1));
+    prev.current = { pageCount, itemCount };
+  }, [pageCount, itemCount]);
+  return streak;
+}
+
+export function LoadMoreError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="alert" className="mt-6 flex flex-wrap items-center justify-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+      Couldn't load more titles.
+      <button type="button" onClick={onRetry} className="font-semibold text-primary hover:underline">
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/** Polite screen-reader announcement when more titles arrive. */
+export function FeedStatus({ count }: { count: number }) {
+  const [msg, setMsg] = useState("");
+  const last = useRef(count);
+  useEffect(() => {
+    if (count > last.current) setMsg(`Loaded ${count - last.current} more titles, ${count} total`);
+    last.current = count;
+  }, [count]);
+  return <p className="sr-only" aria-live="polite" role="status">{msg}</p>;
 }
 
 export function GridSkeleton({ count = 4 }: { count?: number }) {
@@ -69,7 +120,7 @@ export function ExploreMoreGrid({
 }: {
   displayed: Pick<MediaCardData, "id" | "kind">[];
 }) {
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } = useInfiniteQuery({
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, isFetchNextPageError, isError } = useInfiniteQuery({
     queryKey: ["explore-more"],
     queryFn: ({ pageParam }) => getExplorePage({ data: { page: pageParam } }),
     initialPageParam: 2,
@@ -82,13 +133,15 @@ export function ExploreMoreGrid({
     return dedupeAppend(displayed, raw);
   }, [data, displayed]);
 
+  const failed = isFetchNextPageError || (isError && !data);
+  const emptyStreak = useEmptyStreak(data?.pages.length ?? 0, items.length);
   useEffect(() => {
-    if (!isPending && !isFetchingNextPage && hasNextPage && items.length < 8) {
+    if (!isPending && !failed && !isFetchingNextPage && hasNextPage && items.length < 8 && emptyStreak < 3) {
       void fetchNextPage();
     }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isPending, items.length]);
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isPending, items.length, emptyStreak, failed]);
 
-  const sentinelRef = useScrollSentinel(Boolean(hasNextPage) && !isFetchingNextPage, () => {
+  const sentinelRef = useScrollSentinel(Boolean(hasNextPage) && !isFetchingNextPage && !failed, () => {
     void fetchNextPage();
   });
 
@@ -97,10 +150,14 @@ export function ExploreMoreGrid({
       <h2 className="mb-4 font-display text-xl text-foreground">More to explore</h2>
       <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((m) => (
-          <LandscapeCard key={`${m.kind}-${m.id}`} m={m} grid />
+          <div key={`${m.kind}-${m.id}`} className="feed-cell min-w-0">
+            <LandscapeCard m={m} grid />
+          </div>
         ))}
         {(isPending || isFetchingNextPage) && <GridSkeleton count={4} />}
       </div>
+      {failed && <LoadMoreError onRetry={() => void fetchNextPage()} />}
+      <FeedStatus count={items.length} />
       <div ref={sentinelRef} className="h-10" aria-hidden="true" />
     </section>
   );
