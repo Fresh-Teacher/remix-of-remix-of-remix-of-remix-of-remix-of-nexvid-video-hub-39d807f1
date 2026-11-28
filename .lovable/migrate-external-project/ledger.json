@@ -1,0 +1,107 @@
+[
+  {
+    "capability": "code",
+    "source": "GitHub source",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "schema",
+    "source": "No database schema detected",
+    "outcome": "absent",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "records",
+    "source": "1099 sanitized bundled catalog rows, 1034 unique movie/year entries; no external database or account exports required",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "auth identities",
+    "source": "No login or identity provider detected",
+    "outcome": "absent",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "authorization",
+    "source": "Public movie browsing",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "uploaded file bytes",
+    "source": "Two project-scoped branding asset pointers",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "external providers",
+    "source": "TMDB movie data and YouTube trailers; catalog stream hosts",
+    "outcome": "preserve",
+    "status": "partially-verified",
+    "next_action": "YouTube frame is preserved; trailer playback remains unverified because the embedded provider did not load in the test browser. TMDB and representative Luganda MP4 playback/pause verified on desktop and phone."
+  },
+  {
+    "capability": "public endpoints",
+    "source": "TanStack server functions for movie queries",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "callbacks",
+    "source": "None detected",
+    "outcome": "absent",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "webhooks",
+    "source": "None detected",
+    "outcome": "absent",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "schedules",
+    "source": "None detected",
+    "outcome": "absent",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "secrets",
+    "source": "TMDB_API_KEY",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "watchlist",
+    "source": "Browser-local nexvid-watchlist storage",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "cutover",
+    "source": "No live site URL supplied",
+    "outcome": "not-applicable",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "verification",
+    "source": "Source has unit and interaction tests",
+    "outcome": "verify",
+    "status": "partially-verified",
+    "next_action": "Browser evidence: /tmp/browser/freshflix. Main search, movie/TV details, watchlist save/reload/remove, category paging, thumbnails, and movie play/pause passed on desktop and phone. YouTube playback remains unverified."
+  }
+]
