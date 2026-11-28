@@ -4,6 +4,7 @@ import { ChevronRight, Film, Home, Menu, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { getNavigationCategories } from "@/lib/navigation";
+import { LEGAL_LINKS } from "@/lib/legal";
 import type { CategoryDef } from "@/lib/categories";
 import logo from "@/assets/freshflix-transparent.webp.asset.json";
 
@@ -43,6 +44,12 @@ export function NavigationDrawer() {
               {categories.genres.map((category) => <CategoryLink key={category.slug} category={category} label={category.title.replace(/^Translated /, "")} onSelect={close} />)}
             </section>
           </div>
+          <footer className="mt-6 border-t border-border px-3 pt-4 text-xs text-muted-foreground">
+            <ul className="flex flex-wrap gap-x-4 gap-y-2">
+              {LEGAL_LINKS.map((l) => <li key={l.to}><Link to={l.to} onClick={close} className="inline-flex min-h-8 items-center hover:text-foreground">{l.label}</Link></li>)}
+            </ul>
+            <p className="mt-3">© 2026 FRESHFLIX. All rights reserved.</p>
+          </footer>
         </nav>
       </SheetContent>
     </Sheet>
